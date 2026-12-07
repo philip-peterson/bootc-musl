@@ -1,0 +1,70 @@
+From 4f5e90456cdd4f18d2a86af53a9461cd9dac2f1f Mon Sep 17 00:00:00 2001
+From: Philip Peterson <1326208+philip-peterson@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 20:45:08 -0900
+Subject: [PATCH] Compare statfs f_type as u64, so bootc builds on musl
+
+glibc's f_type is __fsword_t (i64 on x86_64) and so are libc's *_MAGIC
+constants, but musl's f_type is unsigned long (u64): comparing them
+directly doesn't compile there. Casting both sides to u64 is right for
+both, as the magic numbers are positive.
+---
+ crates/lib/src/generator.rs | 6 +++---
+ crates/lib/src/install.rs   | 4 ++--
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/crates/lib/src/generator.rs b/crates/lib/src/generator.rs
+index 08cbc95..213b946 100644
+--- a/crates/lib/src/generator.rs
++++ b/crates/lib/src/generator.rs
+@@ -109,7 +109,7 @@ pub(crate) fn generator(root: &Dir, unit_dir: &Dir) -> Result<()> {
+     // composefs always uses overlayfs, so check the filesystem magic first as
+     // a cheap gate.  Then inspect the mount source to distinguish regular
+     // composefs ("composefs:<digest>") from transient ("transient:composefs=<digest>").
+-    let is_overlayfs = rustix::fs::fstatfs(root.as_fd())?.f_type == libc::OVERLAYFS_SUPER_MAGIC;
++    let is_overlayfs = rustix::fs::fstatfs(root.as_fd())?.f_type as u64 == libc::OVERLAYFS_SUPER_MAGIC as u64;
+     let root_source = if is_overlayfs {
+         match bootc_mount::inspect_filesystem(camino::Utf8Path::new("/")) {
+             Ok(fs) => Some(fs.source),
+@@ -207,7 +207,7 @@ pub(crate) fn generator(root: &Dir, unit_dir: &Dir) -> Result<()> {
+ 
+     // Only run for overlayfs roots (composefs mounts an overlay, regular or transient).
+     let st = rustix::fs::fstatfs(root.as_fd())?;
+-    if st.f_type != libc::OVERLAYFS_SUPER_MAGIC {
++    if st.f_type as u64 != libc::OVERLAYFS_SUPER_MAGIC as u64 {
+         tracing::trace!("Root is not overlayfs");
+         return Ok(());
+     }
+@@ -348,7 +348,7 @@ pub(crate) fn relabel_overlay_mountpoints() -> Result<()> {
+         let dir = Dir::open_ambient_dir(path, cap_std::ambient_authority())
+             .with_context(|| format!("Opening {path}"))?;
+         let st = rustix::fs::fstatfs(dir.as_fd())?;
+-        if st.f_type != libc::OVERLAYFS_SUPER_MAGIC {
++        if st.f_type as u64 != libc::OVERLAYFS_SUPER_MAGIC as u64 {
+             tracing::trace!("{path} is not an overlayfs mount, skipping relabel");
+             continue;
+         }
+diff --git a/crates/lib/src/install.rs b/crates/lib/src/install.rs
+index c972c0f..0b07c44 100644
+--- a/crates/lib/src/install.rs
++++ b/crates/lib/src/install.rs
+@@ -1615,7 +1615,7 @@ pub(crate) fn finalize_filesystem(
+     // to also *not* fsfreeze other filesystems.
+     let fsdir = root.open_dir(path.as_str())?;
+     let st = rustix::fs::fstatfs(fsdir.as_fd())?;
+-    if st.f_type == libc::MSDOS_SUPER_MAGIC {
++    if st.f_type as u64 == libc::MSDOS_SUPER_MAGIC as u64 {
+         tracing::debug!("Filesystem {fsname} is VFAT, skipping fsfreeze");
+     } else {
+         for a in ["-f", "-u"] {
+@@ -1661,7 +1661,7 @@ fn require_host_userns() -> Result<()> {
+ /// actually.
+ pub(crate) fn setup_tmp_mount() -> Result<()> {
+     let st = rustix::fs::statfs("/tmp")?;
+-    if st.f_type == libc::TMPFS_MAGIC {
++    if st.f_type as u64 == libc::TMPFS_MAGIC as u64 {
+         tracing::trace!("Already have tmpfs /tmp")
+     } else {
+         // Note we explicitly also don't want a "nosuid" tmp, because that
+-- 
+2.50.1 (Apple Git-155)
+

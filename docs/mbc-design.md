@@ -1,5 +1,9 @@
 # Proposal: bootable containers on musl (a bootc alternative)
 
+> **Superseded (2026-12-06):** bootc itself turned out to run on musl,
+> with postmarketOS's systemd and bootc's composefs backend: see the
+> README. Kept for the record.
+
 Status: a sketch (2026-12-06), from DesktopLinuxNotes' MUSL_BOOTABLE_CONTAINERS.md. Name: **mbc**
 ("musl bootable containers"); rename freely.
 

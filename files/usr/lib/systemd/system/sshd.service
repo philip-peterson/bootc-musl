@@ -1,0 +1,14 @@
+# OpenSSH (Alpine ships no systemd unit for it without PAM). Host keys are
+# made on first start, in /etc/ssh: this machine's, not the image's.
+[Unit]
+Description=OpenSSH server
+After=network.target
+
+[Service]
+ExecStartPre=/usr/bin/ssh-keygen -A
+ExecStart=/usr/sbin/sshd -D -e
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
