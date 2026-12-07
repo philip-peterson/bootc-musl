@@ -1,0 +1,24 @@
+# A first mbc image: a Guacamole kiosk. Boots straight into Chromium,
+# full screen under cage, at the Guacamole URL. A sketch, not built yet.
+#
+#   podman build --build-arg GUACAMOLE_URL=https://guac.example/ -t kiosk .
+FROM docker.io/library/alpine:latest
+
+ARG GUACAMOLE_URL=https://guacamole.example/
+
+# The kernel and firmware come with the image: mbc copies the kernel from
+# /usr/lib/modules/<version>/vmlinuz, as bootc does.
+RUN apk add --no-cache linux-lts linux-firmware-none \
+      openrc busybox-openrc eudev seatd \
+      cage chromium font-dejavu mesa-dri-gallium \
+ && kver=$(ls /lib/modules) \
+ && cp /boot/vmlinuz-lts "/usr/lib/modules/$kver/vmlinuz"
+
+# The kiosk user, and an OpenRC service that runs cage + Chromium as them
+# on tty1 (the service file is still to write).
+RUN adduser -D kiosk && addgroup kiosk seat && addgroup kiosk video \
+ && echo "$GUACAMOLE_URL" > /etc/kiosk-url
+
+# / is read-only on an mbc system: anything a service writes goes in /var.
+# The initramfs mounts the slots at /sysimage, so the folder must exist.
+RUN mkdir -p /sysimage
